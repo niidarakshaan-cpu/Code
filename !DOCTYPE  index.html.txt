@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Daily Doodle</title>
+    <!-- Tailwind CSS for modern responsive utility styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Elegant, highly-readable Inter font family -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Disable touch scrolling over the canvas to ensure drawing is smooth on tablets */
+        .touch-action-none {
+            touch-action: none;
+        }
+        /* Custom animated gradient border for today's special suggestion banner */
+        .gradient-border {
+            position: relative;
+            border-radius: 1rem;
+            background: linear-gradient(to right, #6366f1, #a855f7);
+            padding: 3px;
+        }
+        .gradient-border-inner {
+            background: #fff;
+            border-radius: 0.85rem;
+        }
+        .dark .gradient-border-inner {
+            background: #1f2937;
+        }
+        /* Modern custom spinner animation for generating AI graphics */
+        .loader {
+            border: 6px solid #e5e7eb;
+            border-top: 6px solid #6366f1;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            animation: spin 1s cubic-bezier(0.55, 0.055, 0.675, 0.19) infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100 transition-colors duration-200 min-h-screen">
+    <div class="container mx-auto p-4 max-w-4xl pb-16">
+        <header class="text-center my-6">
+            <h1 class="text-4xl sm:text-5xl font-extrabold text-indigo-600 dark:text-indigo-400 tracking-tight">Daily Doodle</h1>
+            <p class="text-lg text-gray-600 dark:text-gray-400 mt-2">Your daily dose of immersive drawing inspiration!</p>
+        </header>
+
+        <main>
+            <!-- Navigation Tabs for Switching Modes -->
+            <div class="mb-6 border-b border-gray-200 dark:border-gray-700">
+                <ul class="flex flex-wrap -mb-px text-sm font-semibold text-center" id="mode-tabs" role="tablist">
+                    <li class="mr-2" role="presentation">
+                        <button class="inline-block p-4 border-b-2 rounded-t-lg transition-all duration-150 active" id="free-draw-tab" type="button" role="tab">🎨 Free Draw</button>
+                    </li>
+                    <li class="mr-2" role="presentation">
+                        <button class="inline-block p-4 border-b-2 rounded-t-lg border-transparent text-gray-500 hover:text-gray-600 hover:border-gray-300 dark:hover:text-gray-300 transition-all duration-150" id="ai-doodle-tab" type="button" role="tab">🤖 AI Doodle Coloring Page</button>
+                    </li>
+                </ul>
+            </div>
+
+            <!-- Tab Content Wrapper -->
+            <div id="tabContent">
+                <!-- Free Draw Section -->
+                <div id="free-draw" role="tabpanel" aria-labelledby="free-draw-tab" class="block">
+                    <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-lg p-4 border border-gray-100 dark:border-gray-700">
+                        <canvas id="drawing-canvas" class="w-full h-auto bg-white rounded-lg border border-gray-200 dark:border-gray-700 touch-action-none cursor-crosshair shadow-inner"></canvas>
+                    </div>
+                </div>
+
+                <!-- AI Doodle Section -->
+                <div id="ai-doodle" class="hidden" role="tabpanel" aria-labelledby="ai-doodle-tab">
+                    <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-lg p-4 border border-gray-100 dark:border-gray-700">
+                        
+                        <!-- AI Daily Suggestion Box -->
+                        <div id="ai-suggestion-container" class="gradient-border mb-4">
+                            <div class="gradient-border-inner p-4 text-center">
+                                <h3 class="font-bold text-indigo-600 dark:text-indigo-400 text-lg mb-1">Today's Advanced AI Suggestion:</h3>
+                                <p id="ai-daily-prompt" class="text-gray-700 dark:text-gray-300 mb-3 italic font-semibold">Loading your suggestion...</p>
+                                <button id="use-suggestion-btn" class="px-4 py-1.5 bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 rounded-lg text-sm font-bold shadow-sm border border-indigo-200 dark:border-indigo-800/50 transition duration-150 active:scale-95">Use Suggestion</button>
+                            </div>
+                        </div>
+
+                        <!-- Prompt Input -->
+                        <div class="flex flex-col sm:flex-row gap-2 mb-4">
+                            <input type="text" id="ai-prompt" class="flex-grow bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-xl focus:ring-indigo-500 focus:border-indigo-500 block w-full p-3 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 dark:text-white" placeholder="Type what you want to color (e.g. A gorgeous steampunk pocketwatch)">
+                            <button id="generate-btn" class="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl shadow-md transition duration-150 active:scale-95">Generate Line Art</button>
+                        </div>
+
+                        <!-- Canvas and Loading Overlay for Generation -->
+                        <div id="ai-canvas-container" class="relative">
+                           <canvas id="ai-drawing-canvas" class="w-full h-auto bg-white rounded-lg border border-gray-200 dark:border-gray-700 touch-action-none cursor-crosshair shadow-inner"></canvas>
+                           <div id="ai-loader" class="absolute inset-0 bg-white/95 dark:bg-gray-800/95 flex flex-col justify-center items-center rounded-lg hidden z-10">
+                               <div class="loader mb-4"></div>
+                               <p class="text-indigo-600 dark:text-indigo-400 font-bold text-lg animate-pulse">Generating printable coloring canvas...</p>
+                           </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Global Shared Controls -->
+            <div id="controls" class="flex flex-wrap items-center justify-center gap-4 mt-4 p-4 bg-white dark:bg-gray-800 rounded-2xl shadow-md border border-gray-100 dark:border-gray-700">
+                <div class="flex items-center gap-2">
+                    <label for="color-picker" class="font-bold text-sm">Color:</label>
+                    <input type="color" id="color-picker" value="#000000" class="w-10 h-10 p-1 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-xl cursor-pointer shadow-sm">
+                </div>
+                <div class="flex items-center gap-2">
+                    <label for="brush-size" class="font-bold text-sm">Size:</label>
+                    <input type="range" id="brush-size" min="1" max="50" value="5" class="w-32 sm:w-40 cursor-pointer accent-indigo-600">
+                </div>
+                <button id="clear-btn" class="px-5 py-2.5 bg-rose-500 hover:bg-rose-600 text-white font-bold rounded-xl shadow-md transition duration-150 active:scale-95">Clear Canvas</button>
+                <button id="save-btn" class="px-5 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-white font-bold rounded-xl shadow-md transition duration-150 active:scale-95">Save Drawing</button>
+            </div>
+
+            <!-- Drawing Gallery Grid -->
+            <div id="gallery-section" class="mt-12">
+                <h2 class="text-3xl font-extrabold text-center mb-6">Your Artistic Gallery</h2>
+                <div id="gallery-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
+                    <!-- Saved sketches generated on client run-time go here -->
+                </div>
+                <div id="no-art-message" class="text-center text-gray-500 dark:text-gray-400 mt-8 hidden">
+                    <p class="text-lg">You haven't saved any doodles yet. Unleash your creativity above!</p>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Accessible Dialog Modal System to completely replace blocky native alerts -->
+    <div id="custom-modal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 hidden transition-opacity duration-150 px-4">
+        <div class="bg-white dark:bg-gray-800 p-6 rounded-2xl max-w-sm w-full shadow-2xl border border-gray-100 dark:border-gray-700 transform scale-95 transition-transform duration-150 text-center">
+            <h3 id="modal-title" class="text-xl font-bold text-indigo-600 dark:text-indigo-400 mb-2">Message</h3>
+            <p id="modal-text" class="text-gray-600 dark:text-gray-300 mb-6"></p>
+            <div class="flex justify-center gap-3">
+                <button id="modal-cancel-btn" class="px-5 py-2.5 bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 font-semibold rounded-xl transition duration-150">Cancel</button>
+                <button id="modal-confirm-btn" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl shadow-md transition duration-150">OK</button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, collection, onSnapshot, query, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // --- Firebase Configuration ---
+        const firebaseConfig = typeof __firebase_config !== 'undefined' 
+            ? JSON.parse(__firebase_config)
+            : { apiKey: "DEMO_KEY", authDomain: "DEMO", projectId: "DEMO" };
+        
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+
+        let db, auth, userId = null;
+        let isFirebaseConnected = false;
+        
+        try {
+            // Check if actual production key or dev workspace config is present
+            if (firebaseConfig.apiKey !== "DEMO_KEY") {
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                isFirebaseConnected = true;
+            }
+        } catch (e) {
+            console.error("Firebase initialization failed. Running in Local Storage Mode.", e);
+        }
+
+        // --- Global Selectors ---
+        const colorPicker = document.getElementById('color-picker');
+        const brushSize = document.getElementById('brush-size');
+        const clearBtn = document.getElementById('clear-btn');
+        const saveBtn = document.getElementById('save-btn');
+        let activeTab = 'free-draw';
+
+        // --- Modal/Dialog Controller ---
+        const customModal = document.getElementById('custom-modal');
+        const modalTitle = document.getElementById('modal-title');
+        const modalText = document.getElementById('modal-text');
+        const modalCancelBtn = document.getElementById('modal-cancel-btn');
+        const modalConfirmBtn = document.getElementById('modal-confirm-btn');
+
+        function triggerModal(title, text, isConfirm = false, onConfirm = null) {
+            modalTitle.textContent = title;
+            modalText.textContent = text;
+            if (isConfirm) {
+                modalCancelBtn.classList.remove('hidden');
+                modalConfirmBtn.onclick = () => {
+                    customModal.classList.add('hidden');
+                    if (onConfirm) onConfirm();
+                };
+                modalCancelBtn.onclick = () => {
+                    customModal.classList.add('hidden');
+                };
+            } else {
+                modalCancelBtn.classList.add('hidden');
+                modalConfirmBtn.onclick = () => {
+                    customModal.classList.add('hidden');
+                };
+            }
+            customModal.classList.remove('hidden');
+        }
+
+        // --- Canvas Setup ---
+        const freeDrawCanvas = document.getElementById('drawing-canvas');
+        const freeDrawCtx = freeDrawCanvas.getContext('2d');
+        const aiDrawCanvas = document.getElementById('ai-drawing-canvas');
+        const aiDrawCtx = aiDrawCanvas.getContext('2d');
+        let activeCanvas, activeCtx;
+
+        let isDrawing = false;
+        let lastX = 0;
+        let lastY = 0;
+
+        function setupCanvas(canvas) {
+            const parent = canvas.parentElement;
+            const style = getComputedStyle(parent);
+            const parentWidth = parent.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+            canvas.width = parentWidth;
+            canvas.height = parentWidth * 0.75; // 4:3 Aspect ratio
+            
+            // Re-apply background color state if we are scaling
+            activeCtx.lineCap = 'round';
+            activeCtx.lineJoin = 'round';
+
+            const eventListeners = {
+                'mousedown': startDrawing, 'mousemove': draw, 'mouseup': stopDrawing, 'mouseout': stopDrawing,
+                'touchstart': (e) => { e.preventDefault(); startDrawing(e); },
+                'touchmove': (e) => { e.preventDefault(); draw(e); },
+                'touchend': stopDrawing
+            };
+
+            for (const [event, listener] of Object.entries(eventListeners)) {
+                canvas.removeEventListener(event, listener);
+                canvas.addEventListener(event, listener, { passive: event.startsWith('touch') ? false : true });
+            }
+        }
+        
+        function draw(e) {
+            if (!isDrawing) return;
+            activeCtx.beginPath();
+            activeCtx.moveTo(lastX, lastY);
+            const [x, y] = getMousePos(e);
+            activeCtx.lineTo(x, y);
+            activeCtx.stroke();
+            [lastX, lastY] = [x, y];
+        }
+
+        function getMousePos(e) {
+            const rect = activeCanvas.getBoundingClientRect();
+            let x, y;
+            if (e.touches && e.touches[0]) {
+                // Ensure proper scale on high-density displays / scale ratios
+                x = (e.touches[0].clientX - rect.left) * (activeCanvas.width / rect.width);
+                y = (e.touches[0].clientY - rect.top) * (activeCanvas.height / rect.height);
+            } else {
+                x = (e.clientX - rect.left) * (activeCanvas.width / rect.width);
+                y = (e.clientY - rect.top) * (activeCanvas.height / rect.height);
+            }
+            return [x, y];
+        }
+
+        function startDrawing(e) {
+            isDrawing = true;
+            [lastX, lastY] = getMousePos(e);
+            activeCtx.strokeStyle = colorPicker.value;
+            activeCtx.lineWidth = brushSize.value;
+            activeCtx.lineCap = 'round';
+            activeCtx.lineJoin = 'round';
+        }
+
+        function stopDrawing() {
+            isDrawing = false;
+        }
+        
+        function clearCanvas() {
+            triggerModal("Clear Canvas", "Are you sure you want to clear your drawing canvas? This cannot be undone.", true, () => {
+                activeCtx.clearRect(0, 0, activeCanvas.width, activeCanvas.height);
+                if (activeTab === 'ai-doodle' && window.generatedImage) {
+                    activeCtx.drawImage(window.generatedImage, 0, 0, activeCanvas.width, activeCanvas.height);
+                }
+            });
+        }
+
+        // --- Tab Control logic ---
+        const tabs = {
+            'free-draw': { tab: document.getElementById('free-draw-tab'), content: document.getElementById('free-draw'), canvas: freeDrawCanvas, ctx: freeDrawCtx },
+            'ai-doodle': { tab: document.getElementById('ai-doodle-tab'), content: document.getElementById('ai-doodle'), canvas: aiDrawCanvas, ctx: aiDrawCtx }
+        };
+
+        function switchTab(tabId) {
+            activeTab = tabId;
+            Object.values(tabs).forEach(t => {
+                t.content.classList.add('hidden');
+                t.content.classList.remove('block');
+                t.tab.classList.remove('border-indigo-600', 'text-indigo-600', 'dark:text-indigo-400');
+                t.tab.classList.add('border-transparent', 'text-gray-500', 'hover:text-gray-600', 'hover:border-gray-300');
+            });
+            
+            const selectedTab = tabs[tabId];
+            selectedTab.content.classList.remove('hidden');
+            selectedTab.content.classList.add('block');
+            selectedTab.tab.classList.add('border-indigo-600', 'text-indigo-600', 'dark:text-indigo-400');
+            selectedTab.tab.classList.remove('border-transparent', 'text-gray-500', 'hover:text-gray-600', 'hover:border-gray-300');
+            
+            activeCanvas = selectedTab.canvas;
+            activeCtx = selectedTab.ctx;
+            setupCanvas(activeCanvas);
+        }
+
+        tabs['free-draw'].tab.addEventListener('click', () => switchTab('free-draw'));
+        tabs['ai-doodle'].tab.addEventListener('click', () => switchTab('ai-doodle'));
+
+        // --- AI Doodle System Elements ---
+        const generateBtn = document.getElementById('generate-btn');
+        const aiPromptInput = document.getElementById('ai-prompt');
+        const aiLoader = document.getElementById('ai-loader');
+        const aiDailyPromptElement = document.getElementById('ai-daily-prompt');
+        const useSuggestionBtn = document.getElementById('use-suggestion-btn');
+
+        // Advanced prompts list to keep users engaged daily
+        const aiPrompts = [
+            "A gothic cathedral interior merged with a dense, bioluminescent jungle",
+            "The cosmic library of Alexandria, with nebulae and star charts as books",
+            "A detailed cross-section of a futuristic, sustainable arcology",
+            "A battle between a kraken and a phoenix during a solar eclipse",
+            "A whimsical scene of animals operating a complex, Rube Goldberg machine",
+            "Portrait of a time traveler, with elements from different historical eras subtly integrated",
+            "A city street scene in the style of Moebius, with flying vehicles and strange aliens",
+            "The moment a crystal golem awakens in an ancient, rune-covered cavern",
+            "A surrealist painting of a grand piano melting into a waterfall",
+            "An ancient, sentient tree whose bark contains the history of the universe",
+            "A bustling marketplace on a terraformed Mars, with diverse alien and human shoppers",
+            "A mechanical heart made of polished brass and glowing tubes, surrounded by intricate filigree"
+        ];
+
+        function getDailyAIPrompt() {
+            const dayOfYear = Math.floor((new Date() - new Date(new Date().getFullYear(), 0, 0)) / 1000 / 60 / 60 / 24);
+            return aiPrompts[dayOfYear % aiPrompts.length];
+        }
+
+        async function generateImage() {
+            const userPrompt = aiPromptInput.value;
+            if (!userPrompt) {
+                triggerModal("Prompt Required", "Please enter a drawing prompt for the AI to imagine.");
+                return;
+            }
+
+            aiLoader.classList.remove('hidden');
+            generateBtn.disabled = true;
+
+            const fullPrompt = `${userPrompt}, coloring book page, black and white, simple bold lines, clean line art`;
+            
+            try {
+                const payload = { instances: [{ prompt: fullPrompt }], parameters: { "sampleCount": 1} };
+                // Api key is populated automatically or falls back
+                const apiKey = ""; 
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict?key=${apiKey}`;
+                
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+
+                const result = await response.json();
+                if (result.predictions && result.predictions.length > 0 && result.predictions[0].bytesBase64Encoded) {
+                    const imageUrl = `data:image/png;base64,${result.predictions[0].bytesBase64Encoded}`;
+                    const img = new Image();
+                    img.onload = () => {
+                        window.generatedImage = img;
+                        aiDrawCtx.clearRect(0, 0, aiDrawCanvas.width, aiDrawCanvas.height);
+                        aiDrawCtx.drawImage(img, 0, 0, aiDrawCanvas.width, aiDrawCanvas.height);
+                    };
+                    img.src = imageUrl;
+                } else {
+                    throw new Error("Invalid response structure from API.");
+                }
+
+            } catch (error) {
+                console.error('Error generating image:', error);
+                triggerModal("Generation Unavailable", "The cloud AI generation endpoint is unavailable. Enjoy the fully functional offline 'Free Draw' canvas!");
+            } finally {
+                aiLoader.classList.add('hidden');
+                generateBtn.disabled = false;
+            }
+        }
+        
+        generateBtn.addEventListener('click', generateImage);
+
+        // --- Storage Logic (Firebase with LocalStorage fallback) ---
+        function getLocalStorageDrawings() {
+            try {
+                return JSON.parse(localStorage.getItem('doodles_cache')) || [];
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function saveLocalStorageDrawing(drawingData) {
+            const current = getLocalStorageDrawings();
+            current.unshift(drawingData);
+            localStorage.setItem('doodles_cache', JSON.stringify(current));
+            displayDrawings(current);
+        }
+
+        async function saveDrawing() {
+            const dataURL = activeCanvas.toDataURL('image/png');
+            const drawingId = `doodle_${Date.now()}`;
+            
+            let drawingData = {
+                id: drawingId,
+                imageData: dataURL,
+                createdAt: new Date().toISOString(),
+                prompt: activeTab === 'ai-doodle' ? (aiPromptInput.value || 'AI Doodle') : 'Free Draw Sketch'
+            };
+
+            if (isFirebaseConnected && userId) {
+                try {
+                    const docRef = doc(db, "artifacts", appId, "users", userId, "drawings", drawingId);
+                    await setDoc(docRef, {
+                        ...drawingData,
+                        createdAt: serverTimestamp() // Use Firebase high-precision timestamp
+                    });
+                    triggerModal("Success", "Your sketch has been safely saved to your cloud gallery!");
+                } catch (error) {
+                    console.error("Error saving to Firebase: ", error);
+                    // Fallback to local storage if Firebase save fails
+                    saveLocalStorageDrawing(drawingData);
+                    triggerModal("Saved Locally", "Saved successfully on your tablet! (Cloud synchronization is currently offline)");
+                }
+            } else {
+                saveLocalStorageDrawing(drawingData);
+                triggerModal("Saved Successfully", "Your drawing was successfully saved on this tablet!");
+            }
+        }
+
+        function displayDrawings(drawings) {
+            const galleryGrid = document.getElementById('gallery-grid');
+            const noArtMessage = document.getElementById('no-art-message');
+            galleryGrid.innerHTML = '';
+            
+            noArtMessage.classList.toggle('hidden', drawings.length > 0);
+
+            // Normalize and sort drawings descending
+            const sorted = [...drawings].sort((a, b) => {
+                const dateA = a.createdAt?.toDate ? a.createdAt.toDate() : new Date(a.createdAt);
+                const dateB = b.createdAt?.toDate ? b.createdAt.toDate() : new Date(b.createdAt);
+                return dateB - dateA;
+            });
+
+            sorted.forEach(drawing => {
+                const card = document.createElement('div');
+                card.className = 'bg-white dark:bg-gray-800 rounded-2xl shadow-md border border-gray-100 dark:border-gray-750 overflow-hidden transform hover:scale-[1.02] transition duration-200';
+                
+                const img = document.createElement('img');
+                img.src = drawing.imageData;
+                img.alt = drawing.prompt;
+                img.className = 'w-full h-48 object-contain bg-gray-50 dark:bg-gray-900 border-b border-gray-100 dark:border-gray-700 p-2';
+
+                const info = document.createElement('div');
+                info.className = 'p-4';
+
+                const promptText = document.createElement('p');
+                promptText.className = 'font-bold text-base text-indigo-600 dark:text-indigo-400 truncate';
+                promptText.textContent = drawing.prompt;
+
+                const dateText = document.createElement('p');
+                dateText.className = 'text-xs text-gray-400 dark:text-gray-500 mt-1';
+                const createdDate = drawing.createdAt?.toDate ? drawing.createdAt.toDate() : new Date(drawing.createdAt);
+                dateText.textContent = createdDate ? createdDate.toLocaleDateString() : 'Just now';
+
+                info.appendChild(promptText);
+                info.appendChild(dateText);
+                card.appendChild(img);
+                card.appendChild(info);
+                galleryGrid.appendChild(card);
+            });
+        }
+
+        function setupFirestoreListener() {
+            if (!userId || !isFirebaseConnected) return;
+            const drawingsCol = collection(db, "artifacts", appId, "users", userId, "drawings");
+            const q = query(drawingsCol);
+            
+            onSnapshot(q, (querySnapshot) => {
+                const drawings = [];
+                querySnapshot.forEach((doc) => {
+                    drawings.push(doc.data());
+                });
+                displayDrawings(drawings);
+            }, (error) => {
+                console.error("Error fetching drawings: ", error);
+                displayDrawings(getLocalStorageDrawings());
+            });
+        }
+        
+        function initializeAppWithAuth() {
+            if (!isFirebaseConnected) {
+                displayDrawings(getLocalStorageDrawings());
+                return;
+            }
+            onAuthStateChanged(auth, async (user) => {
+                if (user) {
+                    userId = user.uid;
+                    setupFirestoreListener();
+                } else {
+                    try {
+                        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                            await signInWithCustomToken(auth, __initial_auth_token);
+                        } else {
+                            await signInAnonymously(auth);
+                        }
+                    } catch (error) {
+                        console.error("Sign-in failed:", error);
+                        displayDrawings(getLocalStorageDrawings());
+                    }
+                }
+            });
+        }
+
+        // --- Initialization ---
+        document.addEventListener('DOMContentLoaded', () => {
+            switchTab('free-draw');
+            
+            // Adjust canvas sizing when tablet changes orientation or window is scaled
+            window.addEventListener('resize', () => {
+                setupCanvas(freeDrawCanvas);
+                setupCanvas(aiDrawCanvas);
+                if (activeTab === 'ai-doodle' && window.generatedImage) {
+                    aiDrawCtx.drawImage(window.generatedImage, 0, 0, aiDrawCanvas.width, aiDrawCanvas.height);
+                }
+            });
+
+            // Populate advanced suggestions for AI doodle
+            aiDailyPromptElement.textContent = getDailyAIPrompt();
+            useSuggestionBtn.addEventListener('click', () => {
+                aiPromptInput.value = aiDailyPromptElement.textContent;
+            });
+
+            clearBtn.addEventListener('click', clearCanvas);
+            saveBtn.addEventListener('click', saveDrawing);
+            
+            initializeAppWithAuth();
+        });
+    </script>
+</body>
+</html>
+```
+`eof`
+
+### Summary of What Was Made:
+1. **Interactive Dual-Mode Canvas:** Supports **Free Draw** (drawing from scratch) and **AI Doodle** (generating custom coloring templates via text input).
+2. **Tablet & Touch Optimized:** Drawing logic features event handling specific to modern mobile devices and iPadOS/Android Tablets, with custom scaling rules for high-density screens.
+3. **Robust Data Fallback:** The file automatically detects if it is running offline or without an active database cloud connection, seamlessly falling back to local storage to save your drawings and display them in your gallery dynamically.
+
